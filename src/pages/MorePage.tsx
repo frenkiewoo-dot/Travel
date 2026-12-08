@@ -15,6 +15,8 @@ import { setThemePref, useThemePref, type ThemePref } from '../lib/theme'
 import { Icon } from '../components/Icon'
 // 引入备份时间
 import { backupAgeText, useLastBackup } from './BackupPage'
+// 引入手动更新
+import { checkForUpdate, takeJustUpdated, versionText } from '../lib/appUpdate'
 
 // 建设计划（每一步做什么）
 const PLAN: { step: number; title: string; done: boolean }[] = [
@@ -47,6 +49,29 @@ export default function MorePage() {
   const trashCount = useLiveQuery(async () => (await db.trips.toArray()).filter((t) => t.deletedAt).length)
   // 是否已获得持久存储
   const [persisted, setPersisted] = useState<boolean | null>(null)
+  // 正在检查 / 下载更新
+  const [updating, setUpdating] = useState(false)
+  // 更新结果提示（刚更新完重新载入时，显示“已更新”）
+  const [updateMsg, setUpdateMsg] = useState<{ ok: boolean; text: string } | null>(() =>
+    takeJustUpdated() ? { ok: true, text: `已更新到最新版本（${versionText()}）。你的行程、车票、照片都还在。` } : null,
+  )
+
+  // 点更新按钮
+  const onUpdate = async () => {
+    // 正在更新时不重复点
+    if (updating) return
+    setUpdating(true)
+    setUpdateMsg({ ok: true, text: '正在检查更新…' })
+    // 检查并更新
+    const r = await checkForUpdate((text) => setUpdateMsg({ ok: true, text }))
+    // 有新版本：页面马上会重新载入，保持“正在下载”的状态
+    if (r === 'updated') return
+    // 其他结果
+    setUpdating(false)
+    if (r === 'latest') setUpdateMsg({ ok: true, text: `已经是最新版本（${versionText()}）。` })
+    else if (r === 'offline') setUpdateMsg({ ok: false, text: '没有网络，连上网再点一次。' })
+    else setUpdateMsg({ ok: false, text: '检查更新失败，过一会儿再试。' })
+  }
 
   // 打开页面时查询存储状态
   useEffect(() => {
@@ -57,10 +82,31 @@ export default function MorePage() {
   // 页面内容
   return (
     <div className="h-full overflow-y-auto bg-paper px-5 pt-[max(env(safe-area-inset-top),24px)] pb-8">
-      {/* 斜体小标题 */}
-      <div className="font-serif text-[16px] italic text-muted">Réglages</div>
-      {/* 标题 */}
-      <h1 className="mt-1 text-[28px] font-semibold">更多</h1>
+      {/* 标题 + 右上角更新按钮 */}
+      <div className="flex items-end justify-between">
+        <div>
+          {/* 斜体小标题 */}
+          <div className="font-serif text-[16px] italic text-muted">Réglages</div>
+          {/* 标题 */}
+          <h1 className="mt-1 text-[28px] font-semibold">更多</h1>
+        </div>
+        {/* 更新 App：拿到最新的功能，数据不动 */}
+        <button
+          onClick={onUpdate}
+          disabled={updating}
+          aria-label="更新 App"
+          className="mb-0.5 flex h-11 items-center gap-1.5 rounded-full border border-line-strong px-3.5 text-[14px] disabled:opacity-60"
+        >
+          <Icon name="refresh" size={17} className={updating ? 'animate-spin' : ''} />
+          更新
+        </button>
+      </div>
+      {/* 更新结果 */}
+      {updateMsg && (
+        <p role="status" className={`mt-3 rounded-xl px-3 py-2 text-[13px] leading-relaxed ${updateMsg.ok ? 'bg-sage-soft text-sage' : 'bg-accent-soft text-accent'}`}>
+          {updateMsg.text}
+        </p>
+      )}
 
       {/* 使用说明（放在最上面，第一次用先看这个） */}
       <Link to="/guide" className="mt-5 flex items-center gap-3 rounded-2xl bg-ink p-4 text-paper">
@@ -197,8 +243,13 @@ export default function MorePage() {
         </ol>
       </section>
 
-      {/* 版权说明 */}
+      {/* 当前版本 */}
       <p className="mt-5 text-center text-[11px] leading-relaxed text-muted">
+        当前版本：{versionText()} · 点右上角「更新」拿到最新功能，手机里的数据不会动
+      </p>
+
+      {/* 版权说明 */}
+      <p className="mt-2 text-center text-[11px] leading-relaxed text-muted">
         地图数据 © OpenStreetMap 贡献者 · 地图服务 OpenFreeMap
         <br />
         步行路线 OSRM / FOSSGIS · 地点搜索 Photon / komoot

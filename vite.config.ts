@@ -16,6 +16,10 @@ export default defineConfig({
     // 允许同一局域网的手机访问开发服务器（调试用）
     host: true,
   },
+  // 打包时写进代码的常量：当前版本（打包时间），「更多」里检查更新时显示
+  define: {
+    __BUILD_TIME__: JSON.stringify(new Date().toISOString()),
+  },
   // 打包设置
   build: {
     // 地图引擎本身约 1MB，把“文件过大”提醒的门槛调高到 2MB
