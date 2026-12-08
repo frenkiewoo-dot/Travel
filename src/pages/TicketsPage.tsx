@@ -5,7 +5,7 @@
 // ============================================================
 
 // 引入 React 钩子
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 // 引入路由
 import { Link, useNavigate } from 'react-router-dom'
 // 引入数据钩子
@@ -16,6 +16,9 @@ import { computeSpans, dayLabel } from '../lib/itinerary'
 import { Icon } from '../components/Icon'
 import { TicketCard } from '../components/TicketCard'
 import { TicketForm, segmentName } from '../components/TicketForm'
+import { BookingImport, readJsonFile } from '../components/BookingImport'
+// 引入导入预订的工具
+import { parseBookingFile, type BookingFile } from '../lib/bookingImport'
 // 引入加载画面
 import { Loading } from './HomePage'
 // 引入备份时间
@@ -33,6 +36,28 @@ export default function TicketsPage() {
   const lastBackup = useLastBackup()
   // 添加表单：null 不显示；segId 是预先选好的交通段
   const [adding, setAdding] = useState<{ segId?: string } | null>(null)
+  // 选好的导入预订文件（显示预览面板）
+  const [importing, setImporting] = useState<BookingFile | null>(null)
+  // 导入结果提示
+  const [importMsg, setImportMsg] = useState<{ ok: boolean; text: string } | null>(null)
+  // 导入用的文件选择框
+  const importRef = useRef<HTMLInputElement>(null)
+
+  // 选好了导入文件：读取检查，弹出预览
+  const onPickImport = async (f: File | undefined) => {
+    // 清空选择框（同一个文件可以再选一次）
+    if (importRef.current) importRef.current.value = ''
+    // 没选
+    if (!f) return
+    setImportMsg(null)
+    try {
+      // 读取并检查
+      setImporting(parseBookingFile(await readJsonFile(f)))
+    } catch (e) {
+      // 不是导入文件
+      setImportMsg({ ok: false, text: (e as Error).message })
+    }
+  }
 
   // 加载中
   if (!data || !itin) return <Loading />
@@ -64,13 +89,33 @@ export default function TicketsPage() {
           <div className="font-serif text-[16px] italic text-muted">Billets</div>
           <h1 className="text-[28px] font-semibold">票夹</h1>
         </div>
-        <button onClick={() => setAdding({})} className="flex h-11 items-center gap-1.5 rounded-full bg-ink px-4 text-[14px] text-paper">
-          <Icon name="plus" size={16} />
-          添加车票
-        </button>
+        <div className="flex gap-2">
+          {/* 导入预订（Claude 帮你从邮件、截图整理好的文件） */}
+          <button onClick={() => importRef.current?.click()} className="flex h-11 items-center gap-1.5 rounded-full border border-line-strong px-3.5 text-[14px]">
+            <Icon name="upload" size={16} />
+            导入
+          </button>
+          {/* 添加车票 */}
+          <button onClick={() => setAdding({})} className="flex h-11 items-center gap-1.5 rounded-full bg-ink px-4 text-[14px] text-paper">
+            <Icon name="plus" size={16} />
+            添加车票
+          </button>
+        </div>
+        <input ref={importRef} type="file" accept="application/json,.json" className="hidden" aria-label="选择导入预订文件" onChange={(e) => onPickImport(e.target.files?.[0])} />
       </div>
       {/* 说明 */}
       <p className="mt-2 text-[12px] leading-relaxed text-muted">车票文件只存在这台手机里，断网也能打开。检票时点「全屏显示」。</p>
+      {/* 导入结果 */}
+      {importMsg && (
+        <p className={`mt-3 rounded-xl px-3 py-2 text-[13px] leading-relaxed ${importMsg.ok ? 'bg-sage-soft text-sage' : 'bg-accent-soft text-accent'}`}>
+          {importMsg.text}
+          {importMsg.ok && (
+            <Link to="/backup" className="ml-1 underline underline-offset-2">
+              去备份
+            </Link>
+          )}
+        </p>
+      )}
       {/* 有车票但很久没备份：提醒 */}
       {data.tickets.length > 0 && (!lastBackup || Date.now() - lastBackup > 7 * 86400000) && (
         <Link to="/backup" className="mt-3 flex items-center gap-2 rounded-xl bg-accent-soft px-3 py-2.5 text-[12px] leading-relaxed text-accent">
@@ -129,6 +174,19 @@ export default function TicketsPage() {
             ))}
           </div>
         </section>
+      )}
+
+      {/* 导入预订的预览 */}
+      {importing && (
+        <BookingImport
+          file={importing}
+          onClose={() => setImporting(null)}
+          onDone={(n) => {
+            // 关掉预览，显示结果
+            setImporting(null)
+            setImportMsg({ ok: true, text: `已导入 ${n} 项预订。建议马上导出一份备份。` })
+          }}
+        />
       )}
 
       {/* 添加表单 */}

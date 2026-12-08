@@ -21,6 +21,9 @@ import { useUnsavedSince } from '../lib/changeTracker'
 import { Icon } from '../components/Icon'
 // 引入底部弹出面板
 import { Sheet } from '../components/Sheet'
+// 引入导入预订（选的文件是预订导入文件时用）
+import { BookingImport, readJsonFile } from '../components/BookingImport'
+import { isBookingFile, parseBookingFile, type BookingFile } from '../lib/bookingImport'
 
 // 上次备份是多久以前（文字）
 export function backupAgeText(ts: number | undefined): string {
@@ -65,6 +68,8 @@ export default function BackupPage() {
   const [ready, setReady] = useState<File | null>(null)
   // 读好、等你选「合并」还是「替换」的备份
   const [pending, setPending] = useState<Pending | null>(null)
+  // 选的是预订导入文件（不是备份）：显示导入预览
+  const [bookings, setBookings] = useState<BookingFile | null>(null)
   // 照片张数和大约多大（MB）
   const photoStat = useLiveQuery(async () => {
     // 所有照片
@@ -124,7 +129,13 @@ export default function BackupPage() {
     setBusy('正在读取备份…')
     setMsg(null)
     try {
-      // 读取并检查，弹出选择
+      // 预订导入文件：弹出导入预览（只加进来，不用选合并 / 替换）
+      const json = await readJsonFile(f)
+      if (isBookingFile(json)) {
+        setBookings(parseBookingFile(json))
+        return
+      }
+      // 备份文件：读取并检查，弹出选择
       setPending(await readBackup(f))
     } catch (e) {
       // 出错
@@ -222,11 +233,24 @@ export default function BackupPage() {
         从备份恢复
       </button>
       <input ref={inputRef} type="file" accept="application/json,.json" className="hidden" onChange={(e) => onPick(e.target.files?.[0])} />
-      <p className="mt-2 text-[12px] leading-relaxed text-muted">选择之前导出的 noel-backup-日期.json 文件，然后选「合并」或「替换」。在 Safari 网页或电脑上填过的内容，也可以先在那边导出备份，再到这里合并进来。</p>
+      <p className="mt-2 text-[12px] leading-relaxed text-muted">选择之前导出的 noel-backup-日期.json 文件，然后选「合并」或「替换」。在 Safari 网页或电脑上填过的内容，也可以先在那边导出备份，再到这里合并进来。Claude 帮你整理的预订导入文件也可以在这里选（或者在票夹点「导入」）。</p>
 
       {/* 状态 */}
       {busy && <p className="mt-4 text-[13px] text-muted">{busy}</p>}
       {msg && <p className={`mt-4 rounded-xl px-3 py-2 text-[13px] leading-relaxed ${msg.ok ? 'bg-sage-soft text-sage' : 'bg-accent-soft text-accent'}`}>{msg.text}</p>}
+
+      {/* 导入预订的预览 */}
+      {bookings && (
+        <BookingImport
+          file={bookings}
+          onClose={() => setBookings(null)}
+          onDone={(n) => {
+            // 关掉预览，显示结果
+            setBookings(null)
+            setMsg({ ok: true, text: `已导入 ${n} 项预订（在票夹和城市页的住宿里能看到）。建议马上再导出一份新的备份。` })
+          }}
+        />
+      )}
 
       {/* 选恢复方式 */}
       {pending && (
