@@ -42,7 +42,9 @@ async function start() {
     </StrictMode>,
   )
   // 已经是最新版本：在后台检查一下推荐地点（新建的旅行、新加的城市），不耽误显示
-  if (current) quietly(applyContent).catch((e) => console.error('推荐内容合并失败', e))
+  const contentDone = current ? quietly(applyContent).catch((e) => console.error('推荐内容合并失败', e)) : Promise.resolve()
+  // 推荐内容合并完之后：看看 Claude 有没有发来新的预订（加密放在网站上，只有这台手机能解开），有就加进票夹
+  contentDone.then(() => import('./lib/inbox')).then((m) => m.checkInbox())
   // 申请持久存储（不等结果）
   requestPersistentStorage().catch(() => {})
 }

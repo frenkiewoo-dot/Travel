@@ -33,6 +33,7 @@
 | 相册 | 城市详情的「相册」标签：上传照片（一次可以选很多张，自动缩小，读出拍摄时间和 GPS）；带位置的照片自动归到 300 米内最近的景点，其余按日期放进「Promenade（城市漫步）」；杂志式排版：封面大图 + 城市名，每个景点一章（罗马数字、日期、可以写一句引言），每章自动换版式（单张大图、一大两小、错落竖图、叠放照片、四格错落拼图、横滑轮播、拍立得、两列照片堆）；看大图（左右滑 / ← →、点一下放大、写说明、换景点、设封面；右上角 × 删除这张，左上角返回相册）；「整理」多选归类 / 设封面 / 删除；「城市」里有照片的城市显示封面小图 |
 | 我的旅行 | 多次旅行：新建（例如明年去意大利）、切换当前旅行、删除（放进已删除的旅行）；每次旅行一张卡片（照片封面、日期、城市、照片张数、还有几天 / 已结束）；以前的旅行和照片一直保留，「城市」里有「去过的城市」 |
 | 旅行手册 | 把当前旅行整理成一页：路线、机票和交通、住宿、每日安排、景点、相册；可以打印或存成 PDF（打印时自动去掉按钮，深色模式也用白纸黑字） |
+| Claude 发来的预订 | 收件箱（`src/lib/inbox.ts`）：手机生成一对钥匙（私钥只在手机里，备份里也有），「更多」里复制接收码（公钥）发给 Claude；Claude 用 `scripts/seal-inbox.mjs` 把预订导入文件加密成 `public/inbox/<ID>.json` 并更新 `public/inbox/index.json`，部署后手机打开 App 或点「更新」就自动下载、解开、按「导入预订」的规则加进来；每份只收一次（设置 `inboxSeen`） |
 | 更多 | 使用说明、我的旅行、本次旅行、旅行手册、常用链接、备份与恢复入口；深色/浅色/跟随系统；存储状态；建设进度；右上角「更新」：马上检查并换上新版本（`src/lib/appUpdate.ts`，service worker `update()`，新版本接管后重新载入，数据不动），最下面显示当前版本（打包时间，`vite.config.ts` 的 `define.__BUILD_TIME__`） |
 | 电脑上测试 | 屏幕宽度 ≥ 640px 时，App 显示成屏幕中间 430px 宽的手机窗口；弹出面板、全屏车票都只铺满这个窗口 |
 
@@ -126,6 +127,7 @@ src/
     backup.ts           导出 / 导入备份（可以不含照片）
     bookingImport.ts    导入预订（机票 / 车票 / 酒店）：预览计划、写入
     appUpdate.ts        手动检查更新、当前版本
+    inbox.ts            收件箱：接收码、解开 Claude 加密发来的预订、自动加进票夹
     changeTracker.ts    记录“有改动还没备份”，首页备份提醒
     weather.ts          天气（Open-Meteo）、各国官方天气网站
     useDragScroll.ts    横向列表用鼠标拖动、滚轮滑动
@@ -219,3 +221,14 @@ npm run preview    # 预览打包结果
 ## 版权
 
 地图数据 © [OpenStreetMap](https://www.openstreetmap.org/copyright) 贡献者；地图服务 [OpenFreeMap](https://openfreemap.org/)；步行路线 [OSRM](https://project-osrm.org/) / [FOSSGIS](https://routing.openstreetmap.de/)；地点搜索 [Photon](https://photon.komoot.io/)。
+
+## 给 Claude：把用户的预订发到手机
+
+用户把机票 / 订房截图发过来时，按下面做（用户只需要在 App「更多」点「更新」）：
+
+1. 把截图里的信息整理成预订导入文件（格式见 `src/lib/bookingImport.ts`：`{ app: 'noel-travel', kind: 'bookings', version: 1, items: [...] }`），备注翻译成中文；截图 / PDF 可以放进每项的 `files`（data URL）。**这个文件只能放在仓库外面（临时文件夹），绝不提交。**
+2. 加密：`node scripts/seal-inbox.mjs <临时文件夹里的预订文件.json>`（用 `scripts/inbox-recipient.txt` 里的接收码；用户换了接收码就把新的写进这个文件）。脚本拒绝加密放在仓库里的文件。
+3. 隐私检查：`git diff` 里除了 `public/inbox/` 下的加密文件，不能有任何个人信息（航班号、订单号、酒店名等）。`public/inbox/` 里是密文，只有用户手机的私钥能解开；隐私 grep 时排除这个文件夹（密文里随机字母可能碰巧匹配）。
+4. 提交、推送，等 GitHub Actions 部署完，告诉用户在「更多」点「更新」。
+5. 每项的 `key` 要固定（例如 `flight-2026-12-20-ams-cph`）：同一个预订再发一次只会更新，不会重复。
+

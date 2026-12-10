@@ -10,6 +10,8 @@
 import { mapTop } from '../lib/appHeight'
 // 引入备份提醒
 import { snoozeBackup, useBackupNudge } from '../lib/changeTracker'
+// 引入“Claude 发来的预订”提示
+import { clearInboxNotice, useInboxNotice } from '../lib/inbox'
 import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from 'react'
 // 引入路由链接
 import { Link, useNavigate } from 'react-router-dom'
@@ -78,6 +80,8 @@ export default function HomePage() {
   const [geoDismissed, setGeoDismissed] = useState(false)
   // 要不要提醒备份（有改动超过一天没备份）
   const nudge = useBackupNudge()
+  // Claude 刚发来几项预订（null = 没有）
+  const inboxNotice = useInboxNotice()
   // 底部卡片元素（用来量高度，给地图留白）
   const sheetRef = useRef<HTMLDivElement>(null)
   // 景点小标签的横向拖动
@@ -374,6 +378,7 @@ export default function HomePage() {
         {/* 定位出错提示（可关闭） */}
         {geo.error && !geoDismissed && <Notice text={geo.error} onClose={() => setGeoDismissed(true)} />}
         {/* 备份提醒：有改动超过一天没备份（× = 明天再提醒） */}
+        {inboxNotice && <Notice text={`Claude 发来的 ${inboxNotice} 项预订已经加进票夹`} action={{ label: '去票夹', onClick: () => { clearInboxNotice(); navigate('/tickets') } }} onClose={() => clearInboxNotice()} closeLabel="知道了" />}
         {nudge.show && <Notice text={`新填的内容已经 ${nudge.days} 天没备份了。删掉 App 或换手机前，一定要先有备份。`} action={{ label: '去备份', onClick: () => navigate('/backup') }} onClose={() => snoozeBackup()} closeLabel="明天再提醒" />}
       </div>
 

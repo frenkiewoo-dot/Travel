@@ -198,8 +198,10 @@ function mergeSettings(current: Setting[], incoming: Setting[]): Setting[] {
     const mine = cur.get(s.key)
     // 没有同名的：直接用备份的
     if (mine === undefined) return s
-    // 已经加过的推荐地点：两边合起来（删掉的推荐不会被加回来）
-    if (s.key === 'recPlacesSeen' && Array.isArray(mine) && Array.isArray(s.value)) return { key: s.key, value: [...new Set([...mine, ...s.value])] }
+    // 已经加过的推荐地点、已经收过的 Claude 预订：两边合起来（删掉的推荐不会被加回来，收过的预订不会再收一次）
+    if ((s.key === 'recPlacesSeen' || s.key === 'inboxSeen') && Array.isArray(mine) && Array.isArray(s.value)) return { key: s.key, value: [...new Set([...mine, ...s.value])] }
+    // 接收预订的钥匙：保留这台手机现在的（Claude 用的是这台手机的接收码）
+    if (s.key === 'inboxKey') return { key: s.key, value: mine }
     // 推荐内容版本、上次备份时间：取大的
     if ((s.key === 'contentVersion' || s.key === LAST_BACKUP_KEY) && typeof mine === 'number' && typeof s.value === 'number') return { key: s.key, value: Math.max(mine, s.value) }
     // 其他：以备份为准

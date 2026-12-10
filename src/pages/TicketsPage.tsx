@@ -5,7 +5,7 @@
 // ============================================================
 
 // 引入 React 钩子
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 // 引入路由
 import { Link, useNavigate } from 'react-router-dom'
 // 引入数据钩子
@@ -19,6 +19,8 @@ import { TicketForm, segmentName } from '../components/TicketForm'
 import { BookingImport, readJsonFile } from '../components/BookingImport'
 // 引入导入预订的工具
 import { parseBookingFile, type BookingFile } from '../lib/bookingImport'
+// 引入“Claude 发来的预订”提示
+import { clearInboxNotice, useInboxNotice } from '../lib/inbox'
 // 引入加载画面
 import { Loading } from './HomePage'
 // 引入备份时间
@@ -42,6 +44,9 @@ export default function TicketsPage() {
   const [importMsg, setImportMsg] = useState<{ ok: boolean; text: string } | null>(null)
   // 导入用的文件选择框
   const importRef = useRef<HTMLInputElement>(null)
+  // Claude 刚发来几项预订（在这里显示一次，离开票夹后就不再提示）
+  const inboxNotice = useInboxNotice()
+  useEffect(() => () => clearInboxNotice(), [])
 
   // 选好了导入文件：读取检查，弹出预览
   const onPickImport = async (f: File | undefined) => {
@@ -105,6 +110,10 @@ export default function TicketsPage() {
       </div>
       {/* 说明 */}
       <p className="mt-2 text-[12px] leading-relaxed text-muted">车票文件只存在这台手机里，断网也能打开。检票时点「全屏显示」。</p>
+      {/* Claude 刚发来的预订 */}
+      {inboxNotice && (
+        <p className="mt-3 rounded-xl bg-sage-soft px-3 py-2 text-[13px] leading-relaxed text-sage">Claude 发来的 {inboxNotice} 项预订已经加进来了，下面能看到。建议导出一份备份。</p>
+      )}
       {/* 导入结果 */}
       {importMsg && (
         <p className={`mt-3 rounded-xl px-3 py-2 text-[13px] leading-relaxed ${importMsg.ok ? 'bg-sage-soft text-sage' : 'bg-accent-soft text-accent'}`}>

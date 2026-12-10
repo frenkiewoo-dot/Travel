@@ -17,6 +17,8 @@ import { Icon } from '../components/Icon'
 import { backupAgeText, useLastBackup } from './BackupPage'
 // 引入手动更新
 import { checkForUpdate, takeJustUpdated, versionText } from '../lib/appUpdate'
+// 引入收件箱（Claude 发来的预订）
+import { checkInbox, clearInboxNotice, receivingCode, SEEN_SETTING, useInboxNotice } from '../lib/inbox'
 
 // 建设计划（每一步做什么）
 const PLAN: { step: number; title: string; done: boolean }[] = [
@@ -56,6 +58,36 @@ export default function MorePage() {
     takeJustUpdated() ? { ok: true, text: `已更新到最新版本（${versionText()}）。你的行程、车票、照片都还在。` } : null,
   )
 
+  // 这台手机的接收码（打开页面时先准备好，点「复制」时马上能复制）
+  const [code, setCode] = useState<string | null>(null)
+  // 复制结果：ok = 复制好了；fail = 复制不了，显示出来让你自己选
+  const [copied, setCopied] = useState<'ok' | 'fail' | null>(null)
+  // 已经收到过几份
+  const received = useLiveQuery(async () => (((await db.settings.get(SEEN_SETTING))?.value as string[] | undefined) ?? []).length)
+  // 刚收到的新预订（几项）
+  const inboxNotice = useInboxNotice()
+
+  // 打开页面时准备接收码
+  useEffect(() => {
+    receivingCode()
+      .then(setCode)
+      .catch(() => setCode(null))
+  }, [])
+
+  // 复制接收码
+  const onCopy = async () => {
+    // 还没准备好
+    if (!code) return
+    try {
+      // 复制到剪贴板
+      await navigator.clipboard.writeText(code)
+      setCopied('ok')
+    } catch {
+      // 复制不了：显示出来，长按自己复制
+      setCopied('fail')
+    }
+  }
+
   // 点更新按钮
   const onUpdate = async () => {
     // 正在更新时不重复点
@@ -67,9 +99,23 @@ export default function MorePage() {
     // 有新版本：页面马上会重新载入，保持“正在下载”的状态
     if (r === 'updated') return
     // 其他结果
+    if (r === 'latest') {
+      // App 已经是最新：再看看有没有 Claude 发来的新预订
+      setUpdateMsg({ ok: true, text: '正在检查有没有新的预订…' })
+      const inbox = await checkInbox()
+      setUpdating(false)
+      // 结果文字
+      const extra =
+        inbox.items > 0
+          ? `收到 ${inbox.items} 项新预订，已经加进票夹。`
+          : inbox.otherKey > 0
+            ? '有发给旧接收码的预订，这台手机解不开：请把下面的接收码重新发给 Claude。'
+            : '没有新的预订。'
+      setUpdateMsg({ ok: inbox.status === 'ok' && inbox.otherKey === 0, text: `已经是最新版本（${versionText()}）。${inbox.status === 'error' ? '检查预订时出错了，过一会儿再试。' : extra}` })
+      return
+    }
     setUpdating(false)
-    if (r === 'latest') setUpdateMsg({ ok: true, text: `已经是最新版本（${versionText()}）。` })
-    else if (r === 'offline') setUpdateMsg({ ok: false, text: '没有网络，连上网再点一次。' })
+    if (r === 'offline') setUpdateMsg({ ok: false, text: '没有网络，连上网再点一次。' })
     else setUpdateMsg({ ok: false, text: '检查更新失败，过一会儿再试。' })
   }
 
@@ -107,6 +153,36 @@ export default function MorePage() {
           {updateMsg.text}
         </p>
       )}
+      {/* 刚收到 Claude 发来的预订 */}
+      {inboxNotice && (
+        <Link to="/tickets" onClick={() => clearInboxNotice()} className="mt-3 flex items-center gap-2 rounded-xl bg-sage-soft px-3 py-2.5 text-[13px] text-sage">
+          <Icon name="ticket" size={16} className="shrink-0" />
+          <span className="flex-1">Claude 发来的 {inboxNotice} 项预订已经加进票夹</span>
+          <span className="shrink-0 underline underline-offset-2">去看看</span>
+        </Link>
+      )}
+
+      {/* Claude 发来的预订：接收码 */}
+      <section className="mt-3 rounded-2xl border border-line bg-card p-4">
+        <h2 className="flex items-center gap-2 text-[15px] font-semibold">
+          <Icon name="ticket" size={17} />
+          Claude 发来的预订
+        </h2>
+        <p className="mt-1.5 text-[12px] leading-relaxed text-muted">
+          把机票、订房截图发给 Claude，它整理好后加密放到网站上，只有这台手机能解开。你点右上角「更新」，就会自动加进票夹和城市的住宿里。
+          {received ? ` 已经收到过 ${received} 次。` : ' 第一次用：点下面的按钮复制接收码，粘贴发给 Claude。'}
+        </p>
+        <button onClick={onCopy} disabled={!code} className="mt-3 flex h-11 w-full items-center justify-center gap-1.5 rounded-xl border border-line-strong text-[14px] disabled:opacity-50">
+          {copied === 'ok' ? '已复制接收码' : '复制接收码'}
+        </button>
+        {copied === 'ok' && <p className="mt-2 text-[12px] leading-relaxed text-sage">已复制。到和 Claude 的对话里粘贴发给它就行（接收码不是密码，发出去没关系）。</p>}
+        {copied === 'fail' && code && (
+          <p className="mt-2 text-[12px] leading-relaxed text-muted">
+            复制不了，请长按下面的文字全选复制：
+            <span className="mt-1 block rounded-lg bg-oat px-2 py-1.5 font-mono text-[11px] break-all text-ink select-all">{code}</span>
+          </p>
+        )}
+      </section>
 
       {/* 使用说明（放在最上面，第一次用先看这个） */}
       <Link to="/guide" className="mt-5 flex items-center gap-3 rounded-2xl bg-ink p-4 text-paper">
